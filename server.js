@@ -32,7 +32,7 @@ app.set('trust proxy', trustedProxyPolicy(process.env.TRUSTED_PROXY_CIDRS || '')
 // Express 4 does not forward rejected async handlers automatically.
 function route(method, path, ...handlers) {
   // Release gate includes admin fallbacks: disabled must never simulate billing changes.
-  const billingWrite = method !== 'get' && (path.startsWith('/api/billing/') || path.startsWith('/api/admin/billing/') || path === '/api/admin/refund/:id/process');
+  const billingWrite = method !== 'get' && (path.startsWith('/api/billing/') || path.startsWith('/api/admin/billing/') || path.startsWith('/api/admin/refund/'));
   const newWork = method === 'post' && ['/api/repairs', '/api/owner-request', '/api/bids'].includes(path);
   if (billingWrite || newWork || path === '/api/billing/invoices' || path === '/api/stripe/webhook') handlers.unshift((req,res,next) => {
     if (!BILLING_ENABLED) return res.status(503).json({ error: BILLING_UNAVAILABLE, billingMode: 'disabled' });

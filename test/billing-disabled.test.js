@@ -45,6 +45,9 @@ test('disabled server blocks cached paid access and Stripe routes but preserves 
   save('repair_requests.json',[{id:1,owner_id:'owner',status:'accepted',title:'Existing job'},{id:2,owner_id:'owner',status:'open',title:'Undisclosed new lead'}]);
   save('bids.json',[{id:1,request_id:1,mechanic_id:'shop',status:'accepted',amount:99}]);
   save('request_invites.json',[{repair_id:2,provider_email:'shop@example.com',provider_type:'shop',status:'pending',expires_at:'2030-01-01'}]);
+  save('.local-data/admin_memberships.json',[{user_id:'owner',active:true}]);
+  save('.local-data/refund_requests.json',[{id:1,user_id:'shop',status:'pending'}]);
+  const refundSnapshot=fs.readFileSync(path.join(dir,'.local-data/refund_requests.json'),'utf8');
   const snapshot=fs.readFileSync(path.join(dir,'request_invites.json'),'utf8');
   Object.assign(process.env,{NODE_ENV:'test',ALLOW_DEV_AUTH:'true',BILLING_MODE:'disabled',STRIPE_SECRET_KEY:'sk_test_never_use',BILLING_RECONCILIATION_ENABLED:'true'});
   delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -66,6 +69,14 @@ test('disabled server blocks cached paid access and Stripe routes but preserves 
     const health=await (await call('/api/health')).json();assert.equal(health.ok,true);assert.equal(health.billingMode,'disabled');assert.equal(health.stripeConfigured,false);
     const status=await (await call('/api/billing/status')).json();assert.equal(status.status,'active');assert.equal(status.canSubmitEstimates,false);
     for(const url of ['/api/billing/create-checkout-session','/api/billing/create-portal-session','/api/billing/refund-requests','/api/stripe/webhook','/api/bids','/api/repairs','/api/owner-request']) assert.equal((await call(url,'POST')).status,503,url);
+    for (const url of ['/API/Billing/Create-Checkout-Session/', '/API/Billing/Create-Portal-Session/?x=1', '/API/Billing/Refund-Requests/', '/API/Stripe/Webhook/', '/API/Bids/', '/API/Repairs/?x=1', '/API/Owner-Request/']) assert.equal((await call(url,'POST')).status,503,url);
+    for (const url of ['/api/admin/refund/1/review', '/API/Admin/Refund/1/Review/?x=1', '/API/Admin/Refund/1/Process/', '/API/Admin/Billing/shop/Manual-Access/']) {
+      const response = await fetch('http://127.0.0.1:'+server.address().port+url, {method:'POST',headers:{'x-dev-user-id':'owner','x-dev-user-email':'owner@example.com','x-dev-user-role':'owner','Content-Type':'application/json'},body:JSON.stringify({status:'approved',note:'Synthetic eligibility evidence',mode:'active'})});
+      assert.equal(response.status,503,url);
+      assert.equal(response.headers.get('cache-control'),'no-store',url);
+    }
+    assert.equal(fs.readFileSync(path.join(dir,'.local-data/refund_requests.json'),'utf8'),refundSnapshot);
+    assert.equal((await call('/API/Billing/Invoices/?x=1')).status,503);
     assert.equal((await call('/api/billing/invoices')).status,503);
     assert.equal((await call('/api/repairs')).status,503);
     assert.equal((await call('/api/repairs/2/photos')).status,404);
